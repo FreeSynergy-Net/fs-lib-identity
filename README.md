@@ -12,8 +12,8 @@ Latest tag: `v0.0.1`.
 
 - Create, read, update, list and remove groups in Kanidm so that they match FreeSynergy Groups, safely repeatable.
 - Group names in Kanidm are derived from our ids, so it does not need custom attributes.
-- Our own small client for Kanidm's REST interface, checked against Kanidm 1.12.0.
-- Run once against a real Kanidm 1.12.0 container; the other 26 tests run offline against a stand-in.
+- Talks to Kanidm with Kanidm's own client library (`kanidm_client` 1.12).
+- The tests run offline against a stand-in. The live run against a real Kanidm 1.12.0 container was made with the earlier own client and has not been repeated yet.
 
 ## What is not there yet
 

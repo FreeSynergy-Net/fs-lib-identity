@@ -179,5 +179,13 @@ async fn a_server_failure_comes_back_as_a_directory_error_without_a_token() {
     let Error::Directory(text) = err else {
         panic!("expected a directory error")
     };
-    assert!(text.contains("POST /v1/group"), "{text}");
+    let name = group_name(id);
+    assert!(
+        text.contains(&format!("PUT /v1/group/{name}/_attr/member")),
+        "{text}"
+    );
+    assert!(
+        k.stored(&name).unwrap().members.is_empty(),
+        "less, never more"
+    );
 }

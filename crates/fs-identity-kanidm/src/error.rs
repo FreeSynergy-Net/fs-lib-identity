@@ -2,7 +2,7 @@
 //!
 //! Pattern: none (plain error enum via `thiserror`) — one `Error` for the client and the directory,
 //! converted into the groups core's `Directory` error at the trait boundary. No error text ever holds
-//! the token: requests carry none, the transport adds it.
+//! the token (see `upstream/errors.rs`).
 
 /// Result of every fallible operation of this crate.
 pub type Result<T> = std::result::Result<T, Error>;
@@ -20,7 +20,7 @@ pub enum Error {
         status: u16,
         /// Method and path that were asked.
         route: String,
-        /// The start of the answer body.
+        /// The start of what Kanidm said.
         detail: String,
     },
     /// The answer was not the shape documented for the route.

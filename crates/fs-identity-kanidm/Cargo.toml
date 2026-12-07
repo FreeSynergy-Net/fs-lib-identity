@@ -1,6 +1,6 @@
 [package]
 name = "fs-identity-kanidm"
-description = "Kanidm adapter of the FreeSynergy GroupDirectory: mirrors groups over Kanidm's REST API v1"
+description = "Kanidm adapter of the FreeSynergy GroupDirectory: mirrors groups with Kanidm's own client"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,12 +11,12 @@ rust-version.workspace = true
 fs-groups-core = { git = "https://github.com/FreeSynergy/fs-groups", tag = "v0.0.1", version = "0.0.1" }
 fs-objects = { git = "https://github.com/FreeSynergy/fs-objects", tag = "v0.0.1", version = "0.0.1" }
 fs-interfaces = { git = "https://github.com/FreeSynergy/fs-interfaces", tag = "v0.0.1", version = "0.0.1" }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+url = "2.5.9"
 thiserror = "2"
 async-trait = "0.1"
-# Our own small client: HTTPS with rustls, no Kanidm crates (research note 1.5).
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+# Kanidm's own client library, unchanged, behind our adapter; pinned to the minor of the server we ship.
+kanidm_client = "~1.12.2"
+kanidm_proto = "~1.12.2"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["full"] }

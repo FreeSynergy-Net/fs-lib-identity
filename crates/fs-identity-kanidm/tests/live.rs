@@ -1,17 +1,21 @@
 //! Against a real Kanidm server. Ignored by default; run with
 //! `cargo test -p fs-identity-kanidm --test live -- --ignored`.
 //!
+//! A debug build of `kanidm_client` ends the process when the server is not exactly its own version
+//! (1.12.2); against another patch release set `KANIDM_DEV_YOLO=1`.
+//!
 //! Environment (all read here, none by the library):
 //! * `FS_KANIDM_URL`: `https://localhost:18943`
 //! * `FS_KANIDM_TOKEN`: a read-write service-account token in `idm_group_admins`
 //! * `FS_KANIDM_CA_FILE`: PEM file of the CA that signed the server (optional)
 //! * `FS_KANIDM_ACCOUNT`: SPN of an existing account to use as a member, e.g. `idm_admin@localhost`
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use fs_groups_core::{DirectoryGroup, GroupDirectory};
 use fs_identity_kanidm::{
-    KanidmClient, KanidmDirectory, ReqwestSeam, StaticPersonMap, Token, naming::group_name,
+    GroupApi, KanidmDirectory, StaticPersonMap, Token, UpstreamGroups, naming::group_name,
 };
 use fs_objects::ObjectId;
 
@@ -22,22 +26,20 @@ fn var(name: &str) -> String {
 #[tokio::test]
 #[ignore = "needs a running Kanidm; see the file header"]
 async fn a_real_kanidm_mirrors_heals_and_cleans_up() {
-    let ca = std::env::var("FS_KANIDM_CA_FILE")
-        .ok()
-        .map(|p| std::fs::read(p).unwrap());
-    let seam = Arc::new(
-        ReqwestSeam::new(
+    let ca = std::env::var_os("FS_KANIDM_CA_FILE").map(PathBuf::from);
+    let server = Arc::new(
+        UpstreamGroups::new(
             &var("FS_KANIDM_URL"),
             Token::new(var("FS_KANIDM_TOKEN")),
             ca.as_deref(),
         )
+        .await
         .unwrap(),
     );
     let account = var("FS_KANIDM_ACCOUNT");
     let person = "https://example.org/people/live".to_string();
     let people = StaticPersonMap::new().with(person.clone(), account.clone());
-    let directory = KanidmDirectory::new(seam.clone(), Arc::new(people));
-    let client = KanidmClient::new(seam.clone());
+    let directory = KanidmDirectory::new(server.clone(), Arc::new(people));
 
     let (child, parent) = (ObjectId::new(), ObjectId::new());
     let child_g = DirectoryGroup {
@@ -71,12 +73,9 @@ async fn a_real_kanidm_mirrors_heals_and_cleans_up() {
     assert!(listed.contains(&child) && listed.contains(&parent));
 
     // a hand edit: empty the member list, rename the description
-    client
-        .set_attr(&group_name(child), "member", &[])
-        .await
-        .unwrap();
-    client
-        .set_attr(&group_name(child), "description", &["hacked".to_string()])
+    server.set_members(&group_name(child), &[]).await.unwrap();
+    server
+        .set_description(&group_name(child), "hacked")
         .await
         .unwrap();
     assert_ne!(directory.read(child).await.unwrap().unwrap(), child_g);
@@ -84,7 +83,7 @@ async fn a_real_kanidm_mirrors_heals_and_cleans_up() {
     assert_eq!(directory.read(child).await.unwrap().unwrap(), child_g);
 
     // an account nobody mapped: a directory whose map does not know it reports it and leaves it (ADR 0082)
-    let blind = KanidmDirectory::new(seam.clone(), Arc::new(StaticPersonMap::new()));
+    let blind = KanidmDirectory::new(server.clone(), Arc::new(StaticPersonMap::new()));
     let empty = DirectoryGroup {
         members: vec![],
         ..child_g.clone()
