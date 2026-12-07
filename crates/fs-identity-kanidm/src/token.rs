@@ -13,7 +13,7 @@ impl Token {
         Self(token.into())
     }
 
-    /// The secret text. Only the transport that sends it should call this.
+    /// The secret text. Only the adapter that hands it to the client should call this.
     pub(crate) fn expose(&self) -> &str {
         &self.0
     }

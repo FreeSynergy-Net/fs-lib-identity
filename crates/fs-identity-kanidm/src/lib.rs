@@ -1,7 +1,7 @@
 //! `fs-identity-kanidm`: the Kanidm adapter of the groups mirror interface (ADR 0047).
 //!
 //! `fs-groups` decides what groups are and who is in them; Kanidm is brought to that state through
-//! its REST API v1 with a service-account token, via our own small client (no Kanidm crates). Programs
+//! its REST API v1 with a service-account token, via Kanidm's own `kanidm_client` ([`UpstreamGroups`]). Programs
 //! keep working without Kanidm (ADR 0024). Start with [`KanidmDirectory`], a `GroupDirectory` for
 //! `fs_groups_core::Mirror::sync_to`. Kanidm's words (`description`, `member`, SPN) stay in this crate.
 //!
@@ -16,19 +16,21 @@
     clippy::module_name_repetitions
 )]
 
-mod client;
+mod api;
 mod convert;
 mod directory;
 mod error;
-mod http;
 pub mod naming;
 mod people;
 mod report;
+mod token;
+mod upstream;
 
-pub use client::{Entry, KanidmClient};
+pub use api::GroupApi;
 pub use convert::FOREIGN;
 pub use directory::KanidmDirectory;
 pub use error::{Error, Result};
-pub use http::{HttpSeam, Method, Request, ReqwestSeam, Response, Token};
 pub use people::{PersonMap, StaticPersonMap};
 pub use report::{Change, Finding, Reason, Report};
+pub use token::Token;
+pub use upstream::UpstreamGroups;

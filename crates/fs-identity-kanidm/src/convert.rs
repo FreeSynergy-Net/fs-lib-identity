@@ -3,11 +3,9 @@
 //! Pattern: Adapter — the one place that maps our vocabulary (name, members, nested) to Kanidm's
 //! attributes (`name`, `description`, `member`) and back. Kanidm vocabulary stops here.
 
-use std::collections::BTreeMap;
-
 use fs_groups_core::DirectoryGroup;
+use kanidm_proto::v1::Entry;
 
-use crate::client::Entry;
 use crate::error::{Error, Result};
 use crate::naming::{group_id, group_name};
 use crate::people::PersonMap;
@@ -26,11 +24,9 @@ pub fn foreign_accounts(group: &DirectoryGroup) -> Vec<String> {
         .collect()
 }
 
-/// The attributes to send for a group. Fails, before anything is written, if a person has no account.
-pub fn to_attrs(
-    group: &DirectoryGroup,
-    people: &dyn PersonMap,
-) -> Result<BTreeMap<String, Vec<String>>> {
+/// The member values to send for a group: accounts, then nested group names. Fails, before anything
+/// is written, if a person has no account.
+pub fn member_values(group: &DirectoryGroup, people: &dyn PersonMap) -> Result<Vec<String>> {
     let (mut accounts, mut missing) = (vec![], vec![]);
     for person in &group.members {
         match people.account_of(person) {
@@ -42,30 +38,25 @@ pub fn to_attrs(
         return Err(Error::UnmappedPeople(missing));
     }
     accounts.extend(group.nested.iter().map(|id| group_name(*id)));
-    let mut attrs = BTreeMap::new();
-    attrs.insert("name".to_string(), vec![group_name(group.id)]);
-    attrs.insert("description".to_string(), vec![group.name.clone()]);
-    attrs.insert("member".to_string(), accounts);
-    Ok(attrs)
+    Ok(accounts)
 }
 
-/// The member values to send for a group (the same as in [`to_attrs`]).
-pub fn member_values(group: &DirectoryGroup, people: &dyn PersonMap) -> Result<Vec<String>> {
-    Ok(to_attrs(group, people)?
-        .remove("member")
-        .unwrap_or_default())
+/// The values of an attribute (empty if absent).
+fn values<'a>(entry: &'a Entry, attr: &str) -> &'a [String] {
+    entry.attrs.get(attr).map_or(&[], Vec::as_slice)
 }
 
 /// Read a Kanidm entry as a directory group; `None` if it is not one of ours (name without our prefix).
 pub fn from_entry(entry: &Entry, people: &dyn PersonMap) -> Option<DirectoryGroup> {
-    let id = group_id(entry.first("name").or_else(|| entry.first("spn"))?)?;
+    let first = |attr| values(entry, attr).first().map(String::as_str);
+    let id = group_id(first("name").or_else(|| first("spn"))?)?;
     let mut group = DirectoryGroup {
         id,
-        name: entry.first("description").unwrap_or_default().to_string(),
+        name: first("description").unwrap_or_default().to_string(),
         members: vec![],
         nested: vec![],
     };
-    for value in entry.values("member") {
+    for value in values(entry, "member") {
         if let Some(child) = group_id(value) {
             group.nested.push(child);
         } else if let Some(person) = people.person_of(value) {

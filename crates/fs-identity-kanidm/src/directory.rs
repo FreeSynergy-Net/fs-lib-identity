@@ -1,7 +1,7 @@
 //! [`KanidmDirectory`]: Kanidm as a `GroupDirectory` (ADR 0047).
 //!
 //! Pattern: Adapter (+ Strategy) — the groups core says what should be; this brings Kanidm there over
-//! REST v1 through the HTTP seam. `apply` reads first and writes only what differs, so a repeat is
+//! REST v1 through [`GroupApi`]. `apply` reads first and writes only what differs, so a repeat is
 //! quiet and a hand edit of our own members in Kanidm is put back; members nobody mapped are reported, never removed. Cycles are refused in fs-groups, not here.
 
 use std::sync::Arc;
@@ -11,9 +11,8 @@ use fs_groups_core::{DirectoryGroup, GroupDirectory, Result};
 use fs_interfaces::Capabilities;
 use fs_objects::ObjectId;
 
-use crate::client::KanidmClient;
-use crate::convert::{FOREIGN, foreign_accounts, from_entry, member_values, to_attrs};
-use crate::http::HttpSeam;
+use crate::api::GroupApi;
+use crate::convert::{FOREIGN, foreign_accounts, from_entry, member_values};
 use crate::naming::{PREFIX, group_name};
 use crate::people::PersonMap;
 use crate::report::{Change, Finding, Reason, Report};
@@ -21,17 +20,14 @@ use crate::report::{Change, Finding, Reason, Report};
 /// Kanidm as a directory that mirrors our groups.
 #[derive(Clone)]
 pub struct KanidmDirectory {
-    client: KanidmClient,
+    api: Arc<dyn GroupApi>,
     people: Arc<dyn PersonMap>,
 }
 
 impl KanidmDirectory {
-    /// A directory over a transport and a person map.
-    pub fn new(seam: Arc<dyn HttpSeam>, people: Arc<dyn PersonMap>) -> Self {
-        Self {
-            client: KanidmClient::new(seam),
-            people,
-        }
+    /// A directory over a server and a person map.
+    pub fn new(api: Arc<dyn GroupApi>, people: Arc<dyn PersonMap>) -> Self {
+        Self { api, people }
     }
 }
 
@@ -42,15 +38,22 @@ impl KanidmDirectory {
     /// mapped are never removed or changed: they are carried along in the write and returned as
     /// findings (ADR 0035 addendum, ADR 0082). With `dry_run`, nothing is written; the report shows
     /// what would be.
+    ///
+    /// A new group takes three writes (create, description, members). If one fails, the group stays
+    /// with less than wanted, never more, and the next run completes it.
     pub async fn apply_report(&self, group: &DirectoryGroup, dry_run: bool) -> Result<Report> {
         let wanted = group.clone().normalised();
         let name = group_name(wanted.id);
-        let attrs = to_attrs(&wanted, self.people.as_ref())?; // fails before any write
+        let members = member_values(&wanted, self.people.as_ref())?; // fails before any write
         let mut report = Report::default();
-        let Some(entry) = self.client.group(&name).await? else {
+        let Some(entry) = self.api.group(&name).await? else {
             report.changes.push(Change::Create);
             if !dry_run {
-                self.client.create_group(&attrs).await?;
+                self.api.create_group(&name).await?;
+                self.api.set_description(&name, &wanted.name).await?;
+                if !members.is_empty() {
+                    self.api.set_members(&name, &members).await?;
+                }
             }
             return Ok(report);
         };
@@ -69,9 +72,7 @@ impl KanidmDirectory {
         if current.name != wanted.name {
             report.changes.push(Change::SetDescription);
             if !dry_run {
-                self.client
-                    .set_attr(&name, "description", std::slice::from_ref(&wanted.name))
-                    .await?;
+                self.api.set_description(&name, &wanted.name).await?;
             }
         }
         // Compare only what is ours; unmapped members do not count as a difference.
@@ -80,9 +81,9 @@ impl KanidmDirectory {
         if own.members != wanted.members || own.nested != wanted.nested {
             report.changes.push(Change::SetMembers);
             if !dry_run {
-                let mut members = member_values(&wanted, self.people.as_ref())?;
-                members.extend(foreign); // PUT replaces the attribute: send the unmapped ones back unchanged
-                self.client.set_attr(&name, "member", &members).await?;
+                let mut all = members;
+                all.extend(foreign); // PUT replaces the attribute: send the unmapped ones back unchanged
+                self.api.set_members(&name, &all).await?;
             }
         }
         Ok(report.finish())
@@ -106,12 +107,12 @@ impl GroupDirectory for KanidmDirectory {
     }
 
     async fn read(&self, id: ObjectId) -> Result<Option<DirectoryGroup>> {
-        let entry = self.client.group(&group_name(id)).await?;
+        let entry = self.api.group(&group_name(id)).await?;
         Ok(entry.and_then(|e| from_entry(&e, self.people.as_ref())))
     }
 
     async fn list(&self) -> Result<Vec<DirectoryGroup>> {
-        let found = self.client.search_groups(PREFIX).await?;
+        let found = self.api.search_groups(PREFIX).await?;
         Ok(found
             .iter()
             .filter_map(|e| from_entry(e, self.people.as_ref()))
@@ -124,7 +125,7 @@ impl GroupDirectory for KanidmDirectory {
     }
 
     async fn remove(&self, id: ObjectId) -> Result<()> {
-        self.client.delete_group(&group_name(id)).await?;
+        self.api.delete_group(&group_name(id)).await?;
         Ok(())
     }
 }

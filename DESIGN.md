@@ -12,27 +12,28 @@ Version 0.1.0.
 | Area | State |
 |---|---|
 | `KanidmDirectory`: `GroupDirectory` over REST v1 (`apply` idempotent and reading first, `remove`, `read`, `list`) | done |
-| Own client (`reqwest` + rustls), routes checked against Kanidm v1.12.0 `server/core/src/https/v1.rs` | done |
+| Upstream `kanidm_client` 1.12.2 behind `GroupApi` / `UpstreamGroups` (no own client) | done, not yet run live |
 | Key: group id <-> group name `fsg-<uuid>` (see below) | done |
-| HTTP seam (`HttpSeam`) so tests need no server; a Kanidm stand-in in `tests/common` | done |
+| `GroupApi` so tests need no server; a Kanidm stand-in in `tests/common` | done |
 | Person map (`PersonMap`, `StaticPersonMap`) supplied by the caller | done |
 | Capabilities report: `directory.apply`, `directory.read`; `invite.create` and `right.grant` unsupported with reasons | done |
 | Run against a real Kanidm 1.12.0 (podman, throwaway container, own CA) | **done once**, see "Verified" |
-| SCIM, PAM, RADIUS, sign-in / credential flows, OAuth2 clients, `kanidm_client` | **not built** |
-| Tests | 26 offline + 1 live (`#[ignore]`) |
+| SCIM, PAM, RADIUS, sign-in / credential flows, OAuth2 clients | **not built** |
+| Tests | 29 offline + 1 live (`#[ignore]`) |
 
-## Routes used (v1.12.0)
+## Routes used (v1.12.x, by `kanidm_client`)
 
 | Purpose | Route |
 |---|---|
-| create | `POST /v1/group` body `{"attrs": {"name": [..], "description": [..], "member": [..]}}` |
+| create | `POST /v1/group` body `{"attrs": {"name": [..]}}` (`idm_group_create`), then the two `PUT`s below |
 | read | `GET /v1/group/{id}`: 200 with `null` when absent; `{id}` may be name, SPN or UUID |
 | list ours | `GET /v1/group/_search/fsg-`: names containing the text; we keep only names that start with it and hold a UUID |
 | delete | `DELETE /v1/group/{id}`: 404 when absent (treated as done) |
-| replace / append / remove | `PUT` / `POST` / `DELETE` on `/v1/group/{id}/_attr/{attr}`, body `["v", ...]`; `DELETE` without a body removes the whole attribute |
+| replace / append / remove | `PUT` / `POST` / `DELETE` on `/v1/group/{id}/_attr/{attr}`, body `["v", ...]` (`idm_group_set_description`, `idm_group_set_members`, `idm_group_add_members`, `idm_group_remove_members`) |
 
 `apply` uses `PUT` for `description` and `member` (one modify per attribute, so one `memberof` recomputation). `POST` and
-`DELETE` on attributes exist in the client and are tested, but `apply` does not need them.
+`DELETE` on members are part of `GroupApi` and are tested, but `apply` does not need them.
+A new group takes three writes; if one fails the group holds less than wanted, never more, and the next `apply` completes it.
 
 ## The key (id mapping)
 
@@ -50,10 +51,9 @@ non-existent reference, so the nested group must exist first: fs-groups applies 
 | Module | Pattern | Why |
 |---|---|---|
 | `directory.rs` | Adapter (+ Strategy) | Kanidm behind `GroupDirectory` |
-| `http/seam.rs` | Strategy | `HttpSeam` is the seam; tests plug in a stand-in |
-| `http/reqwest_seam.rs` | Adapter | `reqwest` behind our seam; HTTPS only, private CA as root certificate |
-| `http/token.rs` | Newtype | token that `Debug` hides |
-| `client/*` | Facade | routes, bodies and status meaning in one small type; `Entry` is Kanidm's `v1::Entry` shape |
+| `api.rs` | Adapter (target interface) | `GroupApi`; tests plug in a stand-in |
+| `upstream/*` | Adapter | `kanidm_client` behind `GroupApi`; HTTPS only, private CA as root certificate, errors translated |
+| `token.rs` | Newtype | token that `Debug` hides |
 | `convert.rs` | Adapter | `DirectoryGroup` <-> Kanidm attributes, the only place of the attribute names |
 | `naming.rs` | Adapter (pure) | id <-> name |
 | `people.rs` | Strategy | the caller knows which person has which account |
@@ -73,13 +73,22 @@ non-existent reference, so the nested group must exist first: fs-groups applies 
   `(group, role)` would need the contract to say so.
 * **Delete goes to Kanidm's recycle bin first.** Creating the same name again afterwards worked against 1.12.0 (live test).
 * `capabilities()` lists `invite.create` and `right.grant` as unsupported, with the issue numbers, so a UI can say where each lives.
-* The token is passed in by the caller, never read from the environment or a file by the library, never logged: a request holds no
-  credentials, `ReqwestSeam` adds the header (marked sensitive by reqwest), `Debug` of token and transport hide it.
-* Plain `http://` is refused. Certificate checks are never turned off; a private CA is added with `ca_pem`.
+* The token is passed in by the caller, never read from the environment or a file, never logged: `UpstreamGroups` hands it to
+  `kanidm_client::set_token`; the header is marked sensitive by reqwest; `Debug` of `Token` and `UpstreamGroups` hide it. We never call the
+  config-file readers or the token cache of `kanidm_client`.
+* Plain `http://` is refused. Certificate checks are never turned off; a private CA is a PEM file (`ca_path`).
+* Pin: `~1.12.2`, the minor of the server we ship; a new minor is its own run (workflow `wrapper-einbindung`).
+
+## Limits of `kanidm_client` 1.12.2 we live with (not changed by us)
+
+* Its client type derives `Debug` **including the token**. It stays private inside `UpstreamGroups` and is never printed.
+* Debug builds end the process when the server version is not exactly 1.12.2 (`KANIDM_DEV_YOLO` skips that). Release builds only warn.
+* No setting for the redirect policy or HTTPS-only. reqwest 0.13.5 drops `Authorization` when host, port or scheme change.
 
 ## Verified
 
-* Offline: 26 tests against a stand-in written from reading the source (resolution of names / SPNs / UUIDs, SPNs in answers, 404 on delete,
+* The live runs below were made with the former own client. `kanidm_client` has not been run against a server yet.
+* Offline: tests against a stand-in written from reading the source (resolution of names / SPNs / UUIDs, SPNs in answers, 404 on delete,
   409 on a duplicate name, the end-to-end path `GroupRepo::sync_to` -> `KanidmDirectory`).
 * Live, once, on 2026-11-06: `docker.io/kanidm/server:1.12.0` under podman, bound to 127.0.0.1, own throwaway CA, bootstrapped with
   `kanidmd recover-account idm_admin`, a service account in `idm_group_admins` with a read-write API token. The ignored test
@@ -94,9 +103,11 @@ non-existent reference, so the nested group must exist first: fs-groups applies 
 * The name of the repo and crate.
 * Handing control back when Kanidm gains a feature (ADR 0047): invitations (kanidm#4659), finer delegation (kanidm#4641), custom fields (kanidm#3493).
 * A contract test in CI against a pinned container (research note 1.5, point 5) is not set up; the live test is run by hand.
-* `kanidm_client` is not used; sign-in and credential flows are not built.
+* Sign-in and credential flows are not built.
+* The live test has to be run again with `kanidm_client`.
 
 ## Crates
 
-`fs-groups-core` (git tag v0.1.0), `fs-objects` (v0.2.0), `fs-interfaces` (v0.3.0), `reqwest` 0.13 with rustls (MIT OR Apache-2.0),
-`serde`, `serde_json`, `thiserror`, `async-trait`. No Kanidm crate, no `kanidm_proto`: Kanidm (MPL-2.0) is only called over the network.
+`fs-groups-core`, `fs-objects`, `fs-interfaces` (git tags v0.0.1), `kanidm_client` and `kanidm_proto` 1.12.2 (MPL-2.0), `url`,
+`thiserror`, `async-trait`. Cost of the Kanidm crates: 265 -> 503 crates in the normal and build tree (among them `gix` as a build
+dependency and an OpenTelemetry stack through `sketching`); all licences are on the allow list.
