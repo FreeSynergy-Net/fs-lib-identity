@@ -8,6 +8,9 @@
   `KanidmDirectory::new` takes a `GroupApi`.
 * Changed: a new group is written in three requests (create, description, members); a failure leaves less than wanted, never more.
 * Changed: `rust-version` 1.99 (needed by `kanidm_client`). The server URL must be the root of an `https://` server.
+* Fixed: in a build with debug assertions `UpstreamGroups::new` returns an error when the server's version is not the client's, instead
+  of `kanidm_client` ending the host process at the first call. It therefore needs the server to be reachable there.
+* Changed: `kanidm_client` and `kanidm_proto` are pinned to exactly `=1.12.2`.
 * Security: `url` 2.5.9 (RUSTSEC-2026-0592).
 * Changed: `apply` no longer removes Kanidm members that nobody mapped (`kanidm:<value>`). It reports them and leaves them in place;
   the comparison ignores them and a write carries them along unchanged (ADR 0035 addendum, ADR 0082).

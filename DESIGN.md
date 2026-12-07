@@ -19,7 +19,7 @@ Version 0.1.0.
 | Capabilities report: `directory.apply`, `directory.read`; `invite.create` and `right.grant` unsupported with reasons | done |
 | Run against a real Kanidm 1.12.0 (podman, throwaway container, own CA) | **done once**, see "Verified" |
 | SCIM, PAM, RADIUS, sign-in / credential flows, OAuth2 clients | **not built** |
-| Tests | 29 offline + 1 live (`#[ignore]`) |
+| Tests | 32 offline + 1 live (`#[ignore]`) |
 
 ## Routes used (v1.12.x, by `kanidm_client`)
 
@@ -77,12 +77,16 @@ non-existent reference, so the nested group must exist first: fs-groups applies 
   `kanidm_client::set_token`; the header is marked sensitive by reqwest; `Debug` of `Token` and `UpstreamGroups` hide it. We never call the
   config-file readers or the token cache of `kanidm_client`.
 * Plain `http://` is refused. Certificate checks are never turned off; a private CA is a PEM file (`ca_path`).
-* Pin: `~1.12.2`, the minor of the server we ship; a new minor is its own run (workflow `wrapper-einbindung`).
+* Pin: `=1.12.2`, the exact version of the server we ship (fs-kanidm still ships 1.12.0 and has to be raised); client and server are
+  always the same patch and are raised together, each raise its own run (workflow `wrapper-einbindung`).
 
 ## Limits of `kanidm_client` 1.12.2 we live with (not changed by us)
 
 * Its client type derives `Debug` **including the token**. It stays private inside `UpstreamGroups` and is never printed.
-* Debug builds end the process when the server version is not exactly 1.12.2 (`KANIDM_DEV_YOLO` skips that). Release builds only warn.
+* Debug builds of it end the process when the server version is not exactly 1.12.2. We never reach that: with debug assertions
+  `UpstreamGroups::new` asks `GET /status` first (no token) and returns `Error::Setup` on another or missing `x-kanidm-version`, then
+  lets upstream do its one-time check on the same route. Release builds only warn. We never set `KANIDM_DEV_YOLO`. Not covered: a server
+  changed between those two requests, and a host that turns debug assertions on for `kanidm_client` alone.
 * No setting for the redirect policy or HTTPS-only. reqwest 0.13.5 drops `Authorization` when host, port or scheme change.
 
 ## Verified
@@ -104,7 +108,7 @@ non-existent reference, so the nested group must exist first: fs-groups applies 
 * Handing control back when Kanidm gains a feature (ADR 0047): invitations (kanidm#4659), finer delegation (kanidm#4641), custom fields (kanidm#3493).
 * A contract test in CI against a pinned container (research note 1.5, point 5) is not set up; the live test is run by hand.
 * Sign-in and credential flows are not built.
-* The live test has to be run again with `kanidm_client`.
+* The live test has to be run again with `kanidm_client`, and has to show that `/status` carries `x-kanidm-version`.
 
 ## Crates
 

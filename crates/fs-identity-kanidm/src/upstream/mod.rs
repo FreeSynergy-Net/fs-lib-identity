@@ -9,5 +9,6 @@ mod errors;
 mod setup;
 #[cfg(test)]
 mod tests;
+mod version;
 
 pub use adapter::UpstreamGroups;
