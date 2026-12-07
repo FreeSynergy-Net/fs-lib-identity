@@ -24,12 +24,12 @@ Latest tag: `v0.0.1`.
 
 ## Part of FreeSynergy
 
-Identity is the bridge between FreeSynergy's own groups and a directory you may already run. FreeSynergy is a family of programs that are free for everyone, forever, and that keep your data yours. The documentation, the manifesto and the overall plan live in [fs-documentation](https://github.com/FreeSynergy/fs-documentation); the reading version is at <https://freesynergy.github.io/fs-documentation/>. Start with the [manifesto](https://freesynergy.github.io/fs-documentation/manifesto/) if you want to know why we do this.
+Identity is the bridge between FreeSynergy's own groups and a directory you may already run. FreeSynergy is a family of programs that are free for everyone, forever, and that keep your data yours. The documentation, the manifesto and the overall plan live in [fs-documentation](https://github.com/FreeSynergy-Net/fs-documentation); the reading version is at <https://freesynergy.github.io/fs-documentation/>. Start with the [manifesto](https://freesynergy.github.io/fs-documentation/manifesto/) if you want to know why we do this.
 
 
 ## For developers
 
-- Workspace crate: `fs-identity-kanidm`, an implementation of the `GroupDirectory` trait of [fs-groups](https://github.com/FreeSynergy/fs-groups). Kanidm's vocabulary stays inside this crate.
+- Workspace crate: `fs-identity-kanidm`, an implementation of the `GroupDirectory` trait of [fs-groups](https://github.com/FreeSynergy-Net/fs-groups). Kanidm's vocabulary stays inside this crate.
 - Build and test: `cargo build --workspace` and `cargo test --workspace`. The live test is ignored by default.
 - Design and the routes used: [DESIGN.md](DESIGN.md).
 - Licence: MIT OR Apache-2.0.
