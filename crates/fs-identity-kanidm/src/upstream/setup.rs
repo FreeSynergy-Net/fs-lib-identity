@@ -9,7 +9,7 @@ use std::path::Path;
 use kanidm_client::{KanidmClient, KanidmClientBuilder};
 use url::Url;
 
-use super::UpstreamGroups;
+use super::{UpstreamGroups, version};
 use crate::error::{Error, Result};
 use crate::token::Token;
 
@@ -18,6 +18,10 @@ const REQUEST_TIMEOUT_SECS: u64 = 30;
 impl UpstreamGroups {
     /// A connection to `base_url` (`https://idm.example.org`). `ca_path` is a PEM file that adds a
     /// private CA to the trusted roots, for a server with its own certificate authority.
+    ///
+    /// A build with debug assertions asks the server for its version here and returns an error if it
+    /// is not that of `kanidm_client` (which would otherwise end the process at the first call).
+    /// Other builds send nothing here; there upstream only warns.
     pub async fn new(base_url: &str, token: Token, ca_path: Option<&Path>) -> Result<Self> {
         let base = server_root(base_url)?;
         let mut builder = KanidmClientBuilder::new()
@@ -36,6 +40,9 @@ impl UpstreamGroups {
 
     /// The built client becomes ours (apart from `new` so tests can reach a plain-HTTP answerer).
     pub(super) async fn connect(client: KanidmClient, base: String, token: Token) -> Result<Self> {
+        if cfg!(debug_assertions) {
+            version::settle(&client).await?;
+        }
         client.set_token(token.expose().to_string()).await;
         Ok(Self::over(client, base))
     }

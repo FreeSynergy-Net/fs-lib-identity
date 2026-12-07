@@ -206,8 +206,11 @@ async fn a_later_answer_without_a_version_cannot_end_the_process() {
         .await
         .unwrap();
     assert!(!format!("{api:?}").contains(SECRET));
-    api.create_group("g1").await.unwrap();
+    // The answerer's `true` is no answer to a create: an error value, and we are still here.
+    let error = api.create_group("g1").await.unwrap_err();
+    assert!(matches!(error, Error::Decode { .. }), "{error}");
     let log = log.lock().unwrap();
+    assert!(log.last().unwrap().starts_with("POST /v1/group |"));
     assert!(
         log.iter()
             .all(|l| !l.contains("/status") || !l.contains(SECRET))

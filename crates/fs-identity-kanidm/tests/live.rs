@@ -1,8 +1,8 @@
 //! Against a real Kanidm server. Ignored by default; run with
 //! `cargo test -p fs-identity-kanidm --test live -- --ignored`.
 //!
-//! A debug build of `kanidm_client` ends the process when the server is not exactly its own version
-//! (1.12.2); against another patch release set `KANIDM_DEV_YOLO=1`.
+//! In a debug build `UpstreamGroups::new` refuses a server that is not exactly the client's version
+//! (1.12.2); against another patch release run the test with `--release`.
 //!
 //! Environment (all read here, none by the library):
 //! * `FS_KANIDM_URL`: `https://localhost:18943`
