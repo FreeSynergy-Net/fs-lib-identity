@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use kanidm_client::KanidmClientBuilder;
+use kanidm_client::{KanidmClient, KanidmClientBuilder};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -20,8 +20,22 @@ const VERSION: &str = "1.12.2";
 
 type Log = Arc<Mutex<Vec<String>>>;
 
+/// The `x-kanidm-version` the answerer puts on the reply to a request line; `None`: no such header.
+type Versions = fn(&str) -> Option<&'static str>;
+
 /// Answers every request with `status` and `body`; records "METHOD path | authorization | body".
 async fn server(status: u16, body: &'static str) -> (UpstreamGroups, Log) {
+    let (client, base, log) = listen(status, body, |_| Some(VERSION)).await;
+    client.set_token(SECRET.into()).await;
+    (UpstreamGroups::over(client, base), log)
+}
+
+/// The answerer and an upstream client for it, without a token yet.
+async fn listen(
+    status: u16,
+    body: &'static str,
+    versions: Versions,
+) -> (KanidmClient, String, Log) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}/", listener.local_addr().unwrap());
     let log = Log::default();
@@ -29,7 +43,7 @@ async fn server(status: u16, body: &'static str) -> (UpstreamGroups, Log) {
     tokio::spawn(async move {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
-            tokio::spawn(answer(stream, status, body, seen.clone()));
+            tokio::spawn(answer(stream, status, body, versions, seen.clone()));
         }
     });
     let client = KanidmClientBuilder::new()
@@ -37,11 +51,10 @@ async fn server(status: u16, body: &'static str) -> (UpstreamGroups, Log) {
         .no_proxy()
         .build()
         .unwrap();
-    client.set_token(SECRET.into()).await;
-    (UpstreamGroups::over(client, base), log)
+    (client, base, log)
 }
 
-async fn answer(mut stream: TcpStream, status: u16, body: &str, log: Log) {
+async fn answer(mut stream: TcpStream, status: u16, body: &str, versions: Versions, log: Log) {
     let mut read = Vec::new();
     loop {
         let mut chunk = [0u8; 1024];
@@ -67,8 +80,10 @@ async fn answer(mut stream: TcpStream, status: u16, body: &str, log: Log) {
         log.lock()
             .unwrap()
             .push(format!("{line} | {} | {sent}", header("authorization")));
+        let version =
+            versions(line).map_or_else(String::new, |v| format!("x-kanidm-version: {v}\r\n"));
         let reply = format!(
-            "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\nx-kanidm-version: {VERSION}\r\n\
+            "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\n{version}\
              content-length: {}\r\nconnection: close\r\n\r\n{body}",
             body.len()
         );
@@ -158,8 +173,55 @@ async fn only_an_https_server_root_and_a_pem_ca_are_accepted() {
     let not_pem = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"));
     let made = UpstreamGroups::new("https://idm.example.org", token(), Some(not_pem)).await;
     assert!(matches!(made, Err(Error::Setup(_))));
-    let made = UpstreamGroups::new("https://idm.example.org", token(), None)
+    // A good URL gets as far as asking for the version; nothing listens on this port.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("https://{}", closed.local_addr().unwrap());
+    drop(closed);
+    let error = UpstreamGroups::new(&url, token(), None).await.unwrap_err();
+    assert!(matches!(error, Error::Transport(_)), "{error}");
+    assert!(!format!("{error} {error:?} {:?}", token()).contains(SECRET));
+}
+
+#[tokio::test]
+async fn another_or_no_server_version_is_an_error_not_a_process_exit() {
+    let others: [(Versions, &str); 2] = [(|_| Some("1.12.0"), "1.12.0"), (|_| None, "unknown")];
+    for (versions, shown) in others {
+        let (client, base, log) = listen(200, "true", versions).await;
+        let made = UpstreamGroups::connect(client, base, Token::new(SECRET)).await;
+        let Err(Error::Setup(text)) = made else {
+            panic!("{shown}: {made:?}");
+        };
+        assert!(text.contains(shown) && text.contains(VERSION), "{text}");
+        // Asked once, without the token.
+        assert_eq!(*log.lock().unwrap(), ["GET /status |  | "]);
+    }
+}
+
+/// Upstream checks only the first response it sees itself; that one must be spent in `connect`.
+#[tokio::test]
+async fn a_later_answer_without_a_version_cannot_end_the_process() {
+    let versions: Versions = |line| line.ends_with("/status").then_some(VERSION);
+    let (client, base, log) = listen(200, "true", versions).await;
+    let api = UpstreamGroups::connect(client, base, Token::new(SECRET))
         .await
         .unwrap();
-    assert!(!format!("{made:?} {:?}", token()).contains(SECRET));
+    assert!(!format!("{api:?}").contains(SECRET));
+    api.create_group("g1").await.unwrap();
+    let log = log.lock().unwrap();
+    assert!(
+        log.iter()
+            .all(|l| !l.contains("/status") || !l.contains(SECRET))
+    );
+}
+
+#[test]
+fn the_pin_is_exactly_the_version_the_check_expects() {
+    let manifest = include_str!("../../Cargo.toml");
+    for name in ["kanidm_client", "kanidm_proto"] {
+        let pin = format!("\n{name} = \"={VERSION}\"\n");
+        assert!(
+            manifest.contains(&pin),
+            "{name} is not pinned to ={VERSION}"
+        );
+    }
 }

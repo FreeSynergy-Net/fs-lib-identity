@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use kanidm_client::KanidmClientBuilder;
+use kanidm_client::{KanidmClient, KanidmClientBuilder};
 use url::Url;
 
 use super::UpstreamGroups;
@@ -31,6 +31,11 @@ impl UpstreamGroups {
         let client = builder
             .build()
             .map_err(|e| Error::Setup(format!("{e:?}")))?;
+        Self::connect(client, base, token).await
+    }
+
+    /// The built client becomes ours (apart from `new` so tests can reach a plain-HTTP answerer).
+    pub(super) async fn connect(client: KanidmClient, base: String, token: Token) -> Result<Self> {
         client.set_token(token.expose().to_string()).await;
         Ok(Self::over(client, base))
     }
