@@ -24,25 +24,66 @@ pub fn foreign_accounts(group: &DirectoryGroup) -> Vec<String> {
         .collect()
 }
 
-/// The member values to send for a group: accounts, then nested group names. Fails, before anything
-/// is written, if a person has no account.
-pub fn member_values(group: &DirectoryGroup, people: &dyn PersonMap) -> Result<Vec<String>> {
-    let (mut accounts, mut missing) = (vec![], vec![]);
-    for person in &group.members {
+/// What to add to and remove from `member`. Only values of ours are in it: members nobody mapped are
+/// in neither list, so a request never names them.
+#[derive(Debug, Default)]
+pub struct Delta {
+    /// Accounts and nested group names that are wanted and not there.
+    pub add: Vec<String>,
+    /// Values Kanidm answered that are ours and no longer wanted.
+    pub remove: Vec<String>,
+}
+
+impl Delta {
+    /// Nothing to write.
+    pub fn is_empty(&self) -> bool {
+        self.add.is_empty() && self.remove.is_empty()
+    }
+}
+
+/// The change from the member values `have` to the `wanted` group; against no values it is the whole
+/// member list of a new group. [`FOREIGN`] strings in `wanted` are not ours and are never written.
+/// Fails, before anything is written, if a wanted person has no account.
+pub fn member_delta(
+    have: &[String],
+    wanted: &DirectoryGroup,
+    people: &dyn PersonMap,
+) -> Result<Delta> {
+    let mut delta = Delta::default();
+    let (mut persons, mut nested) = (vec![], vec![]);
+    for value in have {
+        if let Some(child) = group_id(value) {
+            if wanted.nested.contains(&child) {
+                nested.push(child);
+            } else {
+                delta.remove.push(value.clone());
+            }
+        } else if let Some(person) = people.person_of(value) {
+            if wanted.members.contains(&person) {
+                persons.push(person);
+            } else {
+                delta.remove.push(value.clone());
+            }
+        }
+    }
+    let mut missing = vec![];
+    let ours = wanted.members.iter().filter(|m| !m.starts_with(FOREIGN));
+    for person in ours.filter(|m| !persons.contains(m)) {
         match people.account_of(person) {
-            Some(a) => accounts.push(a),
+            Some(account) => delta.add.push(account),
             None => missing.push(person.clone()),
         }
     }
     if !missing.is_empty() {
         return Err(Error::UnmappedPeople(missing));
     }
-    accounts.extend(group.nested.iter().map(|id| group_name(*id)));
-    Ok(accounts)
+    let children = wanted.nested.iter().filter(|id| !nested.contains(id));
+    delta.add.extend(children.map(|id| group_name(*id)));
+    Ok(delta)
 }
 
 /// The values of an attribute (empty if absent).
-fn values<'a>(entry: &'a Entry, attr: &str) -> &'a [String] {
+pub fn values<'a>(entry: &'a Entry, attr: &str) -> &'a [String] {
     entry.attrs.get(attr).map_or(&[], Vec::as_slice)
 }
 

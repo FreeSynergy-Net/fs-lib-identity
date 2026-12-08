@@ -2,7 +2,9 @@
 //!
 //! Pattern: Adapter (+ Strategy) — the groups core says what should be; this brings Kanidm there over
 //! REST v1 through [`GroupApi`]. `apply` reads first and writes only what differs, so a repeat is
-//! quiet and a hand edit of our own members in Kanidm is put back; members nobody mapped are reported, never removed. Cycles are refused in fs-groups, not here.
+//! quiet and a hand edit of our own members in Kanidm is put back; members nobody mapped are reported,
+//! never removed. Members of an existing group are written as changes only (add/remove), never as a
+//! replacement of the whole list. Cycles are refused in fs-groups, not here.
 
 use std::sync::Arc;
 
@@ -12,7 +14,7 @@ use fs_interfaces::Capabilities;
 use fs_objects::ObjectId;
 
 use crate::api::GroupApi;
-use crate::convert::{FOREIGN, foreign_accounts, from_entry, member_values};
+use crate::convert::{foreign_accounts, from_entry, member_delta, values};
 use crate::naming::{PREFIX, group_name};
 use crate::people::PersonMap;
 use crate::report::{Change, Finding, Reason, Report};
@@ -34,25 +36,27 @@ impl KanidmDirectory {
 impl KanidmDirectory {
     /// Bring one group to the wanted state and say what was done and what was left alone.
     ///
-    /// Only our own (mapped) members and nested groups are replaced. Members Kanidm has that nobody
-    /// mapped are never removed or changed: they are carried along in the write and returned as
-    /// findings (ADR 0035 addendum, ADR 0082). With `dry_run`, nothing is written; the report shows
-    /// what would be.
+    /// Only our own (mapped) members and nested groups are removed or added, so a member someone else
+    /// changed since the read is not written back. Members Kanidm has that nobody mapped are never
+    /// named in a request and are returned as findings (ADR 0035 addendum, ADR 0082). With
+    /// `dry_run`, nothing is written; the report shows what would be.
     ///
-    /// A new group takes three writes (create, description, members). If one fails, the group stays
-    /// with less than wanted, never more, and the next run completes it.
+    /// A new group takes three writes (create, description, members); a change of members takes up to
+    /// two (remove, then add). If one fails, the group stays with less than wanted, never more, and the
+    /// next run completes it.
     pub async fn apply_report(&self, group: &DirectoryGroup, dry_run: bool) -> Result<Report> {
         let wanted = group.clone().normalised();
         let name = group_name(wanted.id);
-        let members = member_values(&wanted, self.people.as_ref())?; // fails before any write
+        let people = self.people.as_ref();
+        let new = member_delta(&[], &wanted, people)?.add; // fails before any write
         let mut report = Report::default();
         let Some(entry) = self.api.group(&name).await? else {
             report.changes.push(Change::Create);
             if !dry_run {
                 self.api.create_group(&name).await?;
                 self.api.set_description(&name, &wanted.name).await?;
-                if !members.is_empty() {
-                    self.api.set_members(&name, &members).await?;
+                if !new.is_empty() {
+                    self.api.set_members(&name, &new).await?;
                 }
             }
             return Ok(report);
@@ -75,15 +79,16 @@ impl KanidmDirectory {
                 self.api.set_description(&name, &wanted.name).await?;
             }
         }
-        // Compare only what is ours; unmapped members do not count as a difference.
-        let mut own = current.clone();
-        own.members.retain(|m| !m.starts_with(FOREIGN));
-        if own.members != wanted.members || own.nested != wanted.nested {
+        let delta = member_delta(values(&entry, "member"), &wanted, people)?;
+        if !delta.is_empty() {
             report.changes.push(Change::SetMembers);
             if !dry_run {
-                let mut all = members;
-                all.extend(foreign); // PUT replaces the attribute: send the unmapped ones back unchanged
-                self.api.set_members(&name, &all).await?;
+                if !delta.remove.is_empty() {
+                    self.api.remove_members(&name, &delta.remove).await?;
+                }
+                if !delta.add.is_empty() {
+                    self.api.add_members(&name, &delta.add).await?;
+                }
             }
         }
         Ok(report.finish())

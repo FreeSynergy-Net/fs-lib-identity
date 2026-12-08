@@ -49,7 +49,7 @@ pub enum Change {
     Create,
     /// The display name (`description`) differs.
     SetDescription,
-    /// Our own members or nested groups differ; unmapped members are carried along unchanged.
+    /// Our own members or nested groups differ; only they are added or removed.
     SetMembers,
 }
 

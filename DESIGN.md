@@ -31,9 +31,10 @@ Version 0.1.0.
 | delete | `DELETE /v1/group/{id}`: 404 when absent (treated as done) |
 | replace / append / remove | `PUT` / `POST` / `DELETE` on `/v1/group/{id}/_attr/{attr}`, body `["v", ...]` (`idm_group_set_description`, `idm_group_set_members`, `idm_group_add_members`, `idm_group_remove_members`) |
 
-`apply` uses `PUT` for `description` and `member` (one modify per attribute, so one `memberof` recomputation). `POST` and
-`DELETE` on members are part of `GroupApi` and are tested, but `apply` does not need them.
-A new group takes three writes; if one fails the group holds less than wanted, never more, and the next `apply` completes it.
+`apply` writes `description` and the members of a **new** group with `PUT`. Members of an existing group are written as changes only:
+`DELETE` for our values no longer wanted, then `POST` for the missing ones, so a member someone else removed between our read and our
+write is not written back, and a member nobody mapped is in no request. A new group takes three writes, a member change up to two; if
+one fails the group holds less than wanted, never more, and the next `apply` completes it.
 
 ## The key (id mapping)
 
@@ -65,7 +66,7 @@ non-existent reference, so the nested group must exist first: fs-groups applies 
   The alternative (silently skipping them) would show as a difference at every run.
 * **A member Kanidm has that nobody mapped** (no person or role for the account) is read as `kanidm:<value>`. `apply` does **not** remove it
   (this replaces the earlier rule "the next `apply` removes it"; ADR 0035 addendum, ADR 0082 "report instead of overwrite"). The comparison
-  ignores such members. When our own members change, the write (`PUT` replaces the whole attribute) carries them along unchanged. They are
+  ignores such members, and a write never names them (changes only); a `kanidm:` string in a wanted group is not written either. They are
   returned as `Finding { group, account, reason: NotMapped }` in the `Report` of `KanidmDirectory::apply_report(group, dry_run)`, sorted by
   group and account, and printed by the example. `dry_run` writes nothing and shows the changes and findings that would result. The trait
   method `GroupDirectory::apply` (fixed by fs-groups) returns `()`, so it reports nothing; use `apply_report` when findings matter.
@@ -105,6 +106,8 @@ non-existent reference, so the nested group must exist first: fs-groups applies 
 ## Open points
 
 * The name of the repo and crate.
+* Findings are lost on the main path: `GroupDirectory::apply` of fs-groups-core returns nothing, so `sync_to` does not see them. The
+  contract port `fs_group_directory::GroupDirectory` returns them and replaces this one.
 * Handing control back when Kanidm gains a feature (ADR 0047): invitations (kanidm#4659), finer delegation (kanidm#4641), custom fields (kanidm#3493).
 * A contract test in CI against a pinned container (research note 1.5, point 5) is not set up; the live test is run by hand.
 * Sign-in and credential flows are not built.

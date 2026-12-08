@@ -21,6 +21,8 @@ pub struct FakeKanidm {
     pub groups: Mutex<Vec<Stored>>,
     pub log: Mutex<Vec<(String, String)>>,
     pub accounts: Vec<String>,
+    /// An admin removes this member right after the next group read (between our read and write).
+    pub removed_after_read: Mutex<Option<String>>,
 }
 
 impl FakeKanidm {
@@ -113,9 +115,14 @@ impl FakeKanidm {
 impl GroupApi for FakeKanidm {
     async fn group(&self, name: &str) -> Result<Option<Entry>> {
         self.record("GET", format!("/v1/group/{name}"));
-        Ok(self
-            .find(name)
-            .map(|i| Self::entry(&self.groups.lock().unwrap()[i])))
+        let found = self.find(name);
+        let answer = found.map(|i| Self::entry(&self.groups.lock().unwrap()[i]));
+        if let (Some(i), Some(gone)) = (found, self.removed_after_read.lock().unwrap().take()) {
+            self.groups.lock().unwrap()[i]
+                .members
+                .retain(|m| *m != gone);
+        }
+        Ok(answer)
     }
     async fn search_groups(&self, fragment: &str) -> Result<Vec<Entry>> {
         self.record("GET", format!("/v1/group/_search/{fragment}"));

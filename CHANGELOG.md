@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* Fixed: members of an existing group are written as changes only (remove, then add), no longer as a replacement of the whole list; a
+  member removed in Kanidm between read and write is not re-added.
+* Changed: `StaticPersonMap` trims and lower-cases accounts; a `kanidm:` string in a wanted group is ignored instead of failing it.
 * Changed (breaking): Kanidm's own `kanidm_client` 1.12.2 (MPL-2.0, unchanged, from crates.io) replaces our REST client and HTTP seam.
   `KanidmClient`, `Entry`, `HttpSeam`, `ReqwestSeam`, `Request`, `Response` and `Method` are gone; new: the trait `GroupApi` and its
   adapter `UpstreamGroups::new(url, token, ca_path)` (async; the private CA is a PEM file path, no longer bytes).
@@ -13,7 +16,7 @@
 * Changed: `kanidm_client` and `kanidm_proto` are pinned to exactly `=1.12.2`.
 * Security: `url` 2.5.9 (RUSTSEC-2026-0592).
 * Changed: `apply` no longer removes Kanidm members that nobody mapped (`kanidm:<value>`). It reports them and leaves them in place;
-  the comparison ignores them and a write carries them along unchanged (ADR 0035 addendum, ADR 0082).
+  the comparison ignores them and no write names them (ADR 0035 addendum, ADR 0082).
 * Added: `KanidmDirectory::apply_report(group, dry_run)` returning a `Report` (`changes`, sorted `findings`); types `Report`, `Finding`,
   `Reason`, `Change`. `GroupDirectory::apply` keeps its signature and calls it.
 * Added: `convert::foreign_accounts` (internal) and tests in `tests/unmapped.rs`.
