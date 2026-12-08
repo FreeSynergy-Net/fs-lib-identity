@@ -22,7 +22,7 @@ pub fn people() -> StaticPersonMap {
     ["ada", "bo", "cy"]
         .into_iter()
         .fold(StaticPersonMap::new(), |m, n| {
-            m.with(person(n), format!("{n}@{REALM}"))
+            m.with(person(n), format!("{n}@{REALM}")).unwrap()
         })
 }
 

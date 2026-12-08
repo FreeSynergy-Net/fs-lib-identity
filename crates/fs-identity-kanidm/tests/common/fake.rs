@@ -3,8 +3,9 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use fs_identity_kanidm::{Error, GroupApi, KanidmDirectory, Result};
+use fs_identity_kanidm::{AccountApi, Error, GroupApi, KanidmDirectory, Result};
 use kanidm_proto::v1::Entry;
+use uuid::Uuid;
 
 use super::{REALM, people};
 
@@ -20,7 +21,8 @@ pub struct Stored {
 pub struct FakeKanidm {
     pub groups: Mutex<Vec<Stored>>,
     pub log: Mutex<Vec<(String, String)>>,
-    pub accounts: Vec<String>,
+    /// Person accounts: UUID and current SPN.
+    pub accounts: Mutex<Vec<(Uuid, String)>>,
     /// An admin removes this member right after the next group read (between our read and write).
     pub removed_after_read: Mutex<Option<String>>,
 }
@@ -28,9 +30,12 @@ pub struct FakeKanidm {
 impl FakeKanidm {
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
-            accounts: ["ada", "bo", "cy", "stranger", "zed"]
-                .map(|n| format!("{n}@{REALM}"))
-                .to_vec(),
+            accounts: Mutex::new(
+                (1..)
+                    .zip(["ada", "bo", "cy", "stranger", "zed"])
+                    .map(|(i, n)| (Uuid::from_u128(i), format!("{n}@{REALM}")))
+                    .collect(),
+            ),
             ..Self::default()
         })
     }
@@ -60,10 +65,23 @@ impl FakeKanidm {
         if let Some(g) = groups.iter().find(|g| g.name == name || g.uuid == v) {
             return Some(format!("{}@{REALM}", g.name));
         }
-        self.accounts
+        let accounts = self.accounts.lock().unwrap();
+        let found = accounts
             .iter()
-            .find(|a| a.as_str() == v || a.split('@').next() == Some(v))
-            .cloned()
+            .find(|(id, a)| a == v || a.split('@').next() == Some(v) || id.to_string() == v);
+        found.map(|(_, a)| a.clone())
+    }
+    /// An admin renames an account: the UUID stays, the SPN changes everywhere.
+    pub fn rename(&self, old: &str, new: &str) {
+        let (old, new) = (format!("{old}@{REALM}"), format!("{new}@{REALM}"));
+        let mut accounts = self.accounts.lock().unwrap();
+        let members = &mut self.groups.lock().unwrap();
+        let names = accounts.iter_mut().map(|(_, a)| a);
+        for value in names.chain(members.iter_mut().flat_map(|g| &mut g.members)) {
+            if *value == old {
+                value.clone_from(&new);
+            }
+        }
     }
     fn entry(g: &Stored) -> Entry {
         let one = |v: &str| vec![v.to_string()];
@@ -108,6 +126,16 @@ impl FakeKanidm {
         let resolved = resolved.ok_or_else(|| fail(500))?;
         change(&mut self.groups.lock().unwrap()[i].members, resolved);
         Ok(())
+    }
+}
+
+#[async_trait]
+impl AccountApi for FakeKanidm {
+    async fn spn_of(&self, account: Uuid) -> Result<Option<String>> {
+        self.record("GET", format!("/v1/person/{account}"));
+        let accounts = self.accounts.lock().unwrap();
+        let found = accounts.iter().find(|(id, _)| *id == account);
+        Ok(found.map(|(_, spn)| spn.clone()))
     }
 }
 

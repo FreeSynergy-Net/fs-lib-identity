@@ -15,11 +15,11 @@ Version 0.1.0.
 | Upstream `kanidm_client` 1.12.2 behind `GroupApi` / `UpstreamGroups` (no own client) | done, not yet run live |
 | Key: group id <-> group name `fsg-<uuid>` (see below) | done |
 | `GroupApi` so tests need no server; a Kanidm stand-in in `tests/common` | done |
-| Person map (`PersonMap`, `StaticPersonMap`) supplied by the caller | done |
+| Person map (`PersonMap`, `StaticPersonMap`, `LinkedPersonMap`) built by the caller, one person to one account | done |
 | Capabilities report: `directory.apply`, `directory.read`; `invite.create` and `right.grant` unsupported with reasons | done |
 | Run against a real Kanidm 1.12.0 (podman, throwaway container, own CA) | **done once**, see "Verified" |
 | SCIM, PAM, RADIUS, sign-in / credential flows, OAuth2 clients | **not built** |
-| Tests | 32 offline + 1 live (`#[ignore]`) |
+| Tests | 42 offline + 1 live (`#[ignore]`) |
 
 ## Routes used (v1.12.x, by `kanidm_client`)
 
@@ -27,6 +27,7 @@ Version 0.1.0.
 |---|---|
 | create | `POST /v1/group` body `{"attrs": {"name": [..]}}` (`idm_group_create`), then the two `PUT`s below |
 | read | `GET /v1/group/{id}`: 200 with `null` when absent; `{id}` may be name, SPN or UUID |
+| read account | `GET /v1/person/{uuid}` (`idm_person_account_get`): the current SPN, once per account and run |
 | list ours | `GET /v1/group/_search/fsg-`: names containing the text; we keep only names that start with it and hold a UUID |
 | delete | `DELETE /v1/group/{id}`: 404 when absent (treated as done) |
 | replace / append / remove | `PUT` / `POST` / `DELETE` on `/v1/group/{id}/_attr/{attr}`, body `["v", ...]` (`idm_group_set_description`, `idm_group_set_members`, `idm_group_add_members`, `idm_group_remove_members`) |
@@ -58,12 +59,15 @@ non-existent reference, so the nested group must exist first: fs-groups applies 
 | `convert.rs` | Adapter | `DirectoryGroup` <-> Kanidm attributes, the only place of the attribute names |
 | `naming.rs` | Adapter (pure) | id <-> name |
 | `people.rs` | Strategy | the caller knows which person has which account |
+| `linked.rs` | Strategy | links by account UUID, SPN resolved per run |
 
 ## Decisions (the owner may change them)
 
-* **People are mapped by the caller** (`PersonMap`); give the SPN, since Kanidm answers with SPNs. A person without an account fails
-  the whole `apply` of that group before anything is written (error names them); `sync_to` reports it and goes on with other groups.
-  The alternative (silently skipping them) would show as a difference at every run.
+* **People are mapped by the caller** (`PersonMap`). One person has at most one account and one account at most one person; a second one
+  is refused. The caller normally has account links (person, Kanidm UUID) and builds a `LinkedPersonMap` for every run: it reads each
+  account once for its current SPN (Kanidm answers members as SPNs) and writes members by UUID, so a rename cannot move rights to
+  someone else. Only person accounts resolve. Nothing is ever matched by name or mail. `StaticPersonMap` takes SPNs.
+* **A person without an account** is left out and listed in `Report::unmapped`; the rest of the group is written.
 * **A member Kanidm has that nobody mapped** (no person or role for the account) is read as `kanidm:<value>`. `apply` does **not** remove it
   (this replaces the earlier rule "the next `apply` removes it"; ADR 0035 addendum, ADR 0082 "report instead of overwrite"). The comparison
   ignores such members, and a write never names them (changes only); a `kanidm:` string in a wanted group is not written either. They are
@@ -106,8 +110,9 @@ non-existent reference, so the nested group must exist first: fs-groups applies 
 ## Open points
 
 * The name of the repo and crate.
-* Findings are lost on the main path: `GroupDirectory::apply` of fs-groups-core returns nothing, so `sync_to` does not see them. The
-  contract port `fs_group_directory::GroupDirectory` returns them and replaces this one.
+* Findings and unmapped persons are lost on the main path: `GroupDirectory::apply` of fs-groups-core returns nothing, so `sync_to` does
+  not see them, and a group with a person without an account counts as updated at every run (nothing is written). The contract port
+  `fs_group_directory::GroupDirectory` returns both and replaces this one.
 * Handing control back when Kanidm gains a feature (ADR 0047): invitations (kanidm#4659), finer delegation (kanidm#4641), custom fields (kanidm#3493).
 * A contract test in CI against a pinned container (research note 1.5, point 5) is not set up; the live test is run by hand.
 * Sign-in and credential flows are not built.
@@ -116,5 +121,5 @@ non-existent reference, so the nested group must exist first: fs-groups applies 
 ## Crates
 
 `fs-groups-core`, `fs-objects`, `fs-interfaces` (git tags v0.0.1), `kanidm_client` and `kanidm_proto` 1.12.2 (MPL-2.0), `url`,
-`thiserror`, `async-trait`. Cost of the Kanidm crates: 265 -> 503 crates in the normal and build tree (among them `gix` as a build
+`uuid`, `thiserror`, `async-trait`. Cost of the Kanidm crates: 265 -> 503 crates in the normal and build tree (among them `gix` as a build
 dependency and an OpenTelemetry stack through `sketching`); all licences are on the allow list.

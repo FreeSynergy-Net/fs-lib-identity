@@ -6,7 +6,6 @@
 use fs_groups_core::DirectoryGroup;
 use kanidm_proto::v1::Entry;
 
-use crate::error::{Error, Result};
 use crate::naming::{group_id, group_name};
 use crate::people::PersonMap;
 
@@ -32,6 +31,8 @@ pub struct Delta {
     pub add: Vec<String>,
     /// Values Kanidm answered that are ours and no longer wanted.
     pub remove: Vec<String>,
+    /// Wanted persons without an account: left out of the write, to be reported.
+    pub unmapped: Vec<String>,
 }
 
 impl Delta {
@@ -43,12 +44,8 @@ impl Delta {
 
 /// The change from the member values `have` to the `wanted` group; against no values it is the whole
 /// member list of a new group. [`FOREIGN`] strings in `wanted` are not ours and are never written.
-/// Fails, before anything is written, if a wanted person has no account.
-pub fn member_delta(
-    have: &[String],
-    wanted: &DirectoryGroup,
-    people: &dyn PersonMap,
-) -> Result<Delta> {
+/// A wanted person without an account is left out and listed in [`Delta::unmapped`].
+pub fn member_delta(have: &[String], wanted: &DirectoryGroup, people: &dyn PersonMap) -> Delta {
     let mut delta = Delta::default();
     let (mut persons, mut nested) = (vec![], vec![]);
     for value in have {
@@ -66,20 +63,16 @@ pub fn member_delta(
             }
         }
     }
-    let mut missing = vec![];
     let ours = wanted.members.iter().filter(|m| !m.starts_with(FOREIGN));
     for person in ours.filter(|m| !persons.contains(m)) {
         match people.account_of(person) {
             Some(account) => delta.add.push(account),
-            None => missing.push(person.clone()),
+            None => delta.unmapped.push(person.clone()),
         }
-    }
-    if !missing.is_empty() {
-        return Err(Error::UnmappedPeople(missing));
     }
     let children = wanted.nested.iter().filter(|id| !nested.contains(id));
     delta.add.extend(children.map(|id| group_name(*id)));
-    Ok(delta)
+    delta
 }
 
 /// The values of an attribute (empty if absent).

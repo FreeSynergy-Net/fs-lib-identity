@@ -10,7 +10,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use super::UpstreamGroups;
-use crate::api::GroupApi;
+use crate::api::{AccountApi, GroupApi};
 use crate::error::Error;
 use crate::token::Token;
 
@@ -215,6 +215,21 @@ async fn a_later_answer_without_a_version_cannot_end_the_process() {
         log.iter()
             .all(|l| !l.contains("/status") || !l.contains(SECRET))
     );
+}
+
+#[tokio::test]
+async fn an_account_is_read_by_uuid_and_only_that_entry_counts() {
+    const ID: &str = "00000000-0000-4000-8000-0000000000aa";
+    let body =
+        r#"{"attrs":{"uuid":["00000000-0000-4000-8000-0000000000aa"],"spn":["ada@idm.test"]}}"#;
+    let (api, log) = server(200, body).await;
+    let spn = api.spn_of(ID.parse().unwrap()).await.unwrap();
+    assert_eq!(spn.as_deref(), Some("ada@idm.test"));
+    assert!(log.lock().unwrap()[0].starts_with(&format!("GET /v1/person/{ID} |")));
+    let error = api.spn_of(uuid::Uuid::from_u128(1)).await.unwrap_err();
+    assert!(matches!(error, Error::Decode { .. }), "{error}");
+    let (api, _) = server(200, "null").await;
+    assert_eq!(api.spn_of(ID.parse().unwrap()).await.unwrap(), None);
 }
 
 #[test]

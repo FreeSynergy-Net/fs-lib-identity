@@ -68,7 +68,9 @@ async fn a_group_read_back_with_a_foreign_member_is_quiet_and_never_writes_it() 
 #[test]
 fn accounts_are_trimmed_and_lower_cased_and_found_that_way() {
     use fs_identity_kanidm::{PersonMap, StaticPersonMap};
-    let m = StaticPersonMap::new().with(person("ada"), "  Ada@IDM.test ");
+    let m = StaticPersonMap::new()
+        .with(person("ada"), "  Ada@IDM.test ")
+        .unwrap();
     assert_eq!(
         m.account_of(&person("ada")).as_deref(),
         Some("ada@idm.test")

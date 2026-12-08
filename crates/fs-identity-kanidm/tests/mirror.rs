@@ -120,7 +120,7 @@ async fn a_group_made_by_hand_in_kanidm_is_never_touched() {
 }
 
 #[tokio::test]
-async fn a_person_without_an_account_fails_that_group_only() {
+async fn a_person_without_an_account_is_left_out_and_the_rest_is_written() {
     let (r, k) = (repo().await, FakeKanidm::new());
     let d = k.directory();
     let (good, bad) = (
@@ -130,12 +130,17 @@ async fn a_person_without_an_account_fails_that_group_only() {
     r.add(good.id, Member::Person(person("ada")), "")
         .await
         .unwrap();
-    r.add(bad.id, Member::Person(person("ghost")), "")
-        .await
-        .unwrap();
+    for name in ["ghost", "bo"] {
+        r.add(bad.id, Member::Person(person(name)), "")
+            .await
+            .unwrap();
+    }
     let report = r.sync_to(&d).await.unwrap();
-    assert_eq!(report.created, [good.id]);
-    assert_eq!(report.failed.len(), 1);
-    assert_eq!(report.failed[0].0, bad.id);
-    assert!(report.failed[0].1.contains("ghost"));
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(report.created.len(), 2);
+    assert!(report.created.contains(&good.id));
+    assert_eq!(
+        k.stored(&group_name(bad.id)).unwrap().members,
+        ["bo@idm.test"]
+    );
 }

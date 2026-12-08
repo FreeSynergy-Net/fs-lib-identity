@@ -31,9 +31,14 @@ pub enum Error {
         /// What was wrong.
         detail: String,
     },
-    /// People of a group have no Kanidm account in the person map; nothing was written.
-    #[error("no Kanidm account is mapped for: {}", .0.join(", "))]
-    UnmappedPeople(Vec<String>),
+    /// A person link that is not one person to one account; the map was not built.
+    #[error("already linked to another: person {person}, account {account}")]
+    AlreadyLinked {
+        /// The person of the refused pair.
+        person: String,
+        /// The account of the refused pair.
+        account: String,
+    },
     /// An id that cannot be put into a URL path.
     #[error("not usable in a path: {0:?}")]
     BadId(String),

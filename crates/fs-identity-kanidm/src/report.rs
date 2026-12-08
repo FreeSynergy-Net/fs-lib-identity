@@ -60,6 +60,8 @@ pub struct Report {
     pub changes: Vec<Change>,
     /// Members left alone, sorted by group and account, without duplicates.
     pub findings: Vec<Finding>,
+    /// Wanted persons without an account, left out of the group; sorted, without duplicates.
+    pub unmapped: Vec<String>,
 }
 
 impl Report {
@@ -69,6 +71,8 @@ impl Report {
             (a.group.to_string(), &a.account).cmp(&(b.group.to_string(), &b.account))
         });
         self.findings.dedup();
+        self.unmapped.sort();
+        self.unmapped.dedup();
         self
     }
 
@@ -77,6 +81,7 @@ impl Report {
     pub fn merge(mut self, other: Self) -> Self {
         self.changes.extend(other.changes);
         self.findings.extend(other.findings);
+        self.unmapped.extend(other.unmapped);
         self.finish()
     }
 }

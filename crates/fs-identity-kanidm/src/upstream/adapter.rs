@@ -1,13 +1,14 @@
-//! The adapter itself: each [`GroupApi`] call is one upstream call.
+//! The adapter itself: each [`GroupApi`] and [`AccountApi`] call is one upstream call.
 //!
 //! Pattern: Adapter — our names and errors outside, `kanidm_client` inside.
 
 use async_trait::async_trait;
 use kanidm_client::{ClientError, KanidmClient, StatusCode};
 use kanidm_proto::v1::Entry;
+use uuid::Uuid;
 
 use super::errors::failed;
-use crate::api::GroupApi;
+use crate::api::{AccountApi, GroupApi};
 use crate::error::{Error, Result};
 
 /// One Kanidm server, reached with one service-account token.
@@ -104,6 +105,27 @@ impl GroupApi for UpstreamGroups {
             Ok(()) => Ok(true),
             Err(ClientError::Http(StatusCode::NOT_FOUND, ..)) => Ok(false),
             Err(e) => Err(failed(format!("DELETE /v1/group/{name}"), e)),
+        }
+    }
+}
+
+#[async_trait]
+impl AccountApi for UpstreamGroups {
+    async fn spn_of(&self, account: Uuid) -> Result<Option<String>> {
+        let id = account.to_string();
+        let route = format!("GET /v1/person/{id}");
+        let answer = self.client.idm_person_account_get(&id).await;
+        let Some(entry) = answer.map_err(|e| failed(route.clone(), e))? else {
+            return Ok(None);
+        };
+        let first = |attr: &str| entry.attrs.get(attr).and_then(|v| v.first());
+        // Kanidm also takes names here: only the entry that holds this very UUID counts.
+        match (first("uuid"), first("spn")) {
+            (Some(found), Some(spn)) if found.parse() == Ok(account) => Ok(Some(spn.clone())),
+            _ => Err(Error::Decode {
+                route,
+                detail: "not the account asked for, or without an SPN".into(),
+            }),
         }
     }
 }

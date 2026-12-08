@@ -1,10 +1,11 @@
-//! [`GroupApi`]: what the directory needs from a Kanidm server.
+//! [`GroupApi`] and [`AccountApi`]: what the directory needs from a Kanidm server.
 //!
 //! Pattern: Adapter (its target interface) — [`crate::UpstreamGroups`] puts Kanidm's own client behind
 //! it; tests put a stand-in behind it. `name` is a group name, SPN or UUID.
 
 use async_trait::async_trait;
 use kanidm_proto::v1::Entry;
+use uuid::Uuid;
 
 use crate::error::Result;
 
@@ -27,4 +28,11 @@ pub trait GroupApi: Send + Sync {
     async fn remove_members(&self, name: &str, members: &[String]) -> Result<()>;
     /// `true` if the group was deleted, `false` if it was not there.
     async fn delete_group(&self, name: &str) -> Result<bool>;
+}
+
+/// Pattern: Adapter (target interface) — the one account read of a Kanidm server.
+#[async_trait]
+pub trait AccountApi: Send + Sync {
+    /// The current SPN of the person account with this UUID, or `None` if there is none.
+    async fn spn_of(&self, account: Uuid) -> Result<Option<String>>;
 }

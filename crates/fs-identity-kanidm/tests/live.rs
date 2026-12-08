@@ -38,7 +38,9 @@ async fn a_real_kanidm_mirrors_heals_and_cleans_up() {
     );
     let account = var("FS_KANIDM_ACCOUNT");
     let person = "https://example.org/people/live".to_string();
-    let people = StaticPersonMap::new().with(person.clone(), account.clone());
+    let people = StaticPersonMap::new()
+        .with(person.clone(), account.clone())
+        .unwrap();
     let directory = KanidmDirectory::new(server.clone(), Arc::new(people));
 
     let (child, parent) = (ObjectId::new(), ObjectId::new());

@@ -41,6 +41,9 @@ impl KanidmDirectory {
     /// named in a request and are returned as findings (ADR 0035 addendum, ADR 0082). With
     /// `dry_run`, nothing is written; the report shows what would be.
     ///
+    /// A person without an account is left out and listed in [`Report::unmapped`]; the rest is
+    /// written.
+    ///
     /// A new group takes three writes (create, description, members); a change of members takes up to
     /// two (remove, then add). If one fails, the group stays with less than wanted, never more, and the
     /// next run completes it.
@@ -48,18 +51,19 @@ impl KanidmDirectory {
         let wanted = group.clone().normalised();
         let name = group_name(wanted.id);
         let people = self.people.as_ref();
-        let new = member_delta(&[], &wanted, people)?.add; // fails before any write
         let mut report = Report::default();
         let Some(entry) = self.api.group(&name).await? else {
             report.changes.push(Change::Create);
+            let new = member_delta(&[], &wanted, people);
+            report.unmapped = new.unmapped;
             if !dry_run {
                 self.api.create_group(&name).await?;
                 self.api.set_description(&name, &wanted.name).await?;
-                if !new.is_empty() {
-                    self.api.set_members(&name, &new).await?;
+                if !new.add.is_empty() {
+                    self.api.set_members(&name, &new.add).await?;
                 }
             }
-            return Ok(report);
+            return Ok(report.finish());
         };
         let Some(current) = from_entry(&entry, self.people.as_ref()) else {
             return Ok(report); // cannot happen: the name is ours; nothing to compare
@@ -79,7 +83,8 @@ impl KanidmDirectory {
                 self.api.set_description(&name, &wanted.name).await?;
             }
         }
-        let delta = member_delta(values(&entry, "member"), &wanted, people)?;
+        let delta = member_delta(values(&entry, "member"), &wanted, people);
+        report.unmapped.clone_from(&delta.unmapped);
         if !delta.is_empty() {
             report.changes.push(Change::SetMembers);
             if !dry_run {

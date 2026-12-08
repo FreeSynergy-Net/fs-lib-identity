@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{FakeKanidm, dg, person, read_all};
+use common::{FakeKanidm, dg, read_all};
 use fs_groups_core::{Error, GroupDirectory};
 use fs_identity_kanidm::naming::group_name;
 use fs_objects::ObjectId;
@@ -102,22 +102,6 @@ async fn a_hand_edit_in_kanidm_is_seen_and_put_back() {
     );
     d.apply(&want).await.unwrap();
     assert_eq!(d.read(id).await.unwrap().unwrap(), want);
-}
-
-#[tokio::test]
-async fn people_without_an_account_fail_before_anything_is_written() {
-    let k = FakeKanidm::new();
-    let d = k.directory();
-    let err = d
-        .apply(&dg(ObjectId::new(), "Club", &["ada", "ghost"], &[]))
-        .await
-        .unwrap_err();
-    assert!(
-        matches!(&err, Error::Directory(m) if m.contains(&person("ghost"))),
-        "{err}"
-    );
-    assert_eq!(k.writes(), 0);
-    assert!(k.groups.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

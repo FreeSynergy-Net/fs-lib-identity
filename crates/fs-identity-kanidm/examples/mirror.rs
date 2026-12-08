@@ -23,7 +23,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ca = std::env::var_os("FS_KANIDM_CA_FILE").map(PathBuf::from);
     let server = UpstreamGroups::new(&url, Token::new(token), ca.as_deref()).await?;
     let ada = "https://example.org/people/ada".to_string();
-    let people = StaticPersonMap::new().with(ada.clone(), account);
+    let people = StaticPersonMap::new().with(ada.clone(), account)?;
     let directory = KanidmDirectory::new(Arc::new(server), Arc::new(people));
 
     let group = DirectoryGroup {

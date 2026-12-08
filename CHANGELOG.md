@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* Added: `LinkedPersonMap::resolve(links, accounts)` for account links by Kanidm UUID, and the trait `AccountApi` (implemented by
+  `UpstreamGroups`).
+* Changed (breaking): `StaticPersonMap::with` returns a `Result` and refuses a second person or account (`Error::AlreadyLinked`).
+* Changed (breaking): a person without an account no longer fails the group; they are left out and listed in `Report::unmapped`.
+  `Error::UnmappedPeople` is gone.
 * Fixed: members of an existing group are written as changes only (remove, then add), no longer as a replacement of the whole list; a
   member removed in Kanidm between read and write is not re-added.
 * Changed: `StaticPersonMap` trims and lower-cases accounts; a `kanidm:` string in a wanted group is ignored instead of failing it.
