@@ -14,3 +14,7 @@ Open items for this repo. Done = tick the line in the same commit that does the 
 - [ ] 21.12. Program named fs-tasks slips past the installed check · the settings name-stripping removes fs-; identity::of must run ProgramName::parse first (before tag 0.0.16)
 - [ ] 21.12. Rename the Kanidm adapter crate · from fs-identity-kanidm to fs-lib-identity-kanidm, only when the naming wave allows
 - [ ] 21.12. SCIM client direction parked until Kanidm declares SCIM stable · card kept open, the provider direction belongs to the access module
+- [ ] 21.12. Full security review of the Kanidm mirror bundle before switching it on · review KA-0 to KA-7 and the group mirror package; the mirror stays off until then
+- [ ] 21.12. Check whether Kanidm accepts a group cycle (ID-0) · and finish the ID-1 follow-up (started)
+- [ ] 21.12. Widen the identity tests · they run on Unix only and cover only the window place, not settings, the run mark or the name handed to services
+- [ ] 21.12. Rename the identity crate to a library, stage 2 · the program-style name holds code; proposed name fs-lib-kanidm (decision needed)
