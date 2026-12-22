@@ -4,7 +4,7 @@ mod common;
 
 use common::{FakeKanidm, dg};
 use fs_groups_core::GroupDirectory;
-use fs_identity_kanidm::{Change, FOREIGN, Finding, Reason, Report, naming::group_name};
+use fs_lib_identity_kanidm::{Change, FOREIGN, Finding, Reason, Report, naming::group_name};
 use fs_objects::ObjectId;
 
 #[tokio::test]

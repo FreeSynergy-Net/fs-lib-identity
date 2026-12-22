@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use fs_groups_core::{DirectoryGroup, GroupDirectory};
-use fs_identity_kanidm::{KanidmDirectory, StaticPersonMap, Token, UpstreamGroups};
+use fs_lib_identity_kanidm::{KanidmDirectory, StaticPersonMap, Token, UpstreamGroups};
 use fs_objects::ObjectId;
 
 #[tokio::main]

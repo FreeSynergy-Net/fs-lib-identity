@@ -7,7 +7,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use common::{FakeKanidm, person};
 use fs_groups_core::{AiMarking, GroupRepo, Groups, Member, Mirror};
-use fs_identity_kanidm::naming::group_name;
+use fs_lib_identity_kanidm::naming::group_name;
 use fs_objects::{Store, TursoStore};
 
 /// Everybody in these tests is a person.

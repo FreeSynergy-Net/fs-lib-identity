@@ -1,6 +1,6 @@
 //! The key: our group id <-> the Kanidm group name.
 
-use fs_identity_kanidm::naming::{PREFIX, group_id, group_name};
+use fs_lib_identity_kanidm::naming::{PREFIX, group_id, group_name};
 use fs_objects::ObjectId;
 
 #[test]

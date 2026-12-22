@@ -1,5 +1,5 @@
 [package]
-name = "fs-identity-kanidm"
+name = "fs-lib-identity-kanidm"
 description = "Kanidm adapter of the FreeSynergy GroupDirectory: mirrors groups with Kanidm's own client"
 version.workspace = true
 edition.workspace = true

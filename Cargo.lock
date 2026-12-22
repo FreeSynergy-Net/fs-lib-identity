@@ -1516,7 +1516,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "fs-identity-kanidm"
+name = "fs-interfaces"
+version = "0.0.1"
+source = "git+https://github.com/FreeSynergy/fs-interfaces?tag=v0.0.1#9f2d3a0626d7382b478c754eb31834146188dfab"
+dependencies = [
+ "capnp",
+]
+
+[[package]]
+name = "fs-lib-identity-kanidm"
 version = "0.0.1"
 dependencies = [
  "async-trait",
@@ -1528,14 +1536,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "url",
-]
-
-[[package]]
-name = "fs-interfaces"
-version = "0.0.1"
-source = "git+https://github.com/FreeSynergy/fs-interfaces?tag=v0.0.1#9f2d3a0626d7382b478c754eb31834146188dfab"
-dependencies = [
- "capnp",
 ]
 
 [[package]]

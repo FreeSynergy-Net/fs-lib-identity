@@ -5,7 +5,7 @@
 #![allow(dead_code)] // each test file uses a different subset
 
 use fs_groups_core::{DirectoryGroup, GroupDirectory};
-use fs_identity_kanidm::{KanidmDirectory, StaticPersonMap};
+use fs_lib_identity_kanidm::{KanidmDirectory, StaticPersonMap};
 
 mod fake;
 #[allow(unused_imports)]

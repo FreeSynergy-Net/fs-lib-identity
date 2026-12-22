@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use fs_identity_kanidm::{Error, GroupApi, KanidmDirectory, Result};
+use fs_lib_identity_kanidm::{Error, GroupApi, KanidmDirectory, Result};
 use kanidm_proto::v1::Entry;
 
 use super::{REALM, people};
