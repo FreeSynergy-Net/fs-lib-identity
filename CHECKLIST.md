@@ -14,3 +14,8 @@ Open items for this repo. Done = tick the line in the same commit that does the 
 - [ ] 21.12. Program named fs-tasks slips past the installed check · the settings name-stripping removes fs-; identity::of must run ProgramName::parse first (before tag 0.0.16)
 - [ ] 21.12. Rename the Kanidm adapter crate · from fs-identity-kanidm to fs-lib-identity-kanidm, only when the naming wave allows
 - [ ] 21.12. SCIM client direction parked until Kanidm declares SCIM stable · card kept open, the provider direction belongs to the access module
+
+## Cards from the old central list (audit 23.12.2026; triage by the owner)
+
+### Scaffold and blueprint (2)
+- [ ] Merge the two never-read lists (fs-activities and the hub) into one, covering Relationship and SurveyResponse.
